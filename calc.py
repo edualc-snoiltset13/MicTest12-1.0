@@ -31,6 +31,9 @@ def calculate(a, op, b):
 
 
 def sum_evens(numbers):
+    for n in numbers:
+        if not isinstance(n, int) or isinstance(n, bool):
+            raise TypeError(f"Expected int, got {type(n).__name__}: {n!r}")
     return sum(n for n in numbers if n % 2 == 0)
 
 
