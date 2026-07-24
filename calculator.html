@@ -7,27 +7,30 @@
 <style>
   :root {
     color-scheme: light dark;
-    --bg: #f4f4f6;
-    --panel: #ffffff;
-    --text: #111;
-    --display-bg: #1c1c1e;
-    --display-text: #fff;
-    --btn: #e5e5ea;
-    --btn-text: #111;
-    --btn-op: #ff9500;
-    --btn-op-text: #fff;
-    --btn-fn: #a5a5ae;
-    --btn-fn-text: #111;
+    /* Soft "cutout" surface: buttons look pressed into / raised from the panel */
+    --bg: #e6e9f0;
+    --panel: #e6e9f0;
+    --text: #3a3d55;
+    --shadow-dark: #c2c6d4;
+    --shadow-light: #ffffff;
+    --display-text: #3a3d55;
+    --btn-text: #4a4e69;
+    --btn-op: #6b6ff0;
+    --btn-op-text: #ffffff;
+    --btn-fn-text: #8a8fb0;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #000;
-      --panel: #1c1c1e;
-      --text: #fff;
-      --btn: #333336;
-      --btn-text: #fff;
-      --btn-fn: #a5a5ae;
-      --btn-fn-text: #111;
+      --bg: #2a2d3e;
+      --panel: #2a2d3e;
+      --text: #e6e9f0;
+      --shadow-dark: #1f2130;
+      --shadow-light: #35394d;
+      --display-text: #e6e9f0;
+      --btn-text: #d0d4e8;
+      --btn-op: #7d81ff;
+      --btn-op-text: #ffffff;
+      --btn-fn-text: #9aa0c0;
     }
   }
   * { box-sizing: border-box; }
@@ -41,63 +44,72 @@
     color: var(--text);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
+  /* Small, compact calculator */
   .calculator {
-    width: min(100%, 360px);
+    width: min(100%, 260px);
     background: var(--panel);
     padding: 16px;
-    border-radius: 16px;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+    border-radius: 24px;
+    box-shadow: 8px 8px 18px var(--shadow-dark),
+                -8px -8px 18px var(--shadow-light);
   }
+  /* Cut-out (inset) display well */
   .display {
-    background: var(--display-bg);
     color: var(--display-text);
-    border-radius: 12px;
-    padding: 16px;
-    margin-bottom: 12px;
+    border-radius: 16px;
+    padding: 12px 14px;
+    margin-bottom: 14px;
     text-align: right;
-    min-height: 88px;
+    min-height: 66px;
     display: flex;
     flex-direction: column;
     justify-content: flex-end;
     word-break: break-all;
+    box-shadow: inset 4px 4px 8px var(--shadow-dark),
+                inset -4px -4px 8px var(--shadow-light);
   }
   .display .expression {
-    font-size: 0.9rem;
-    opacity: 0.6;
-    min-height: 1.2em;
+    font-size: 0.72rem;
+    opacity: 0.55;
+    min-height: 1.1em;
   }
   .display .current {
-    font-size: 2.2rem;
-    font-weight: 300;
+    font-size: 1.6rem;
+    font-weight: 500;
   }
   .keys {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 8px;
+    gap: 10px;
   }
+  /* Raised (cutout) keys */
   button {
     appearance: none;
     border: 0;
-    border-radius: 999px;
-    height: 64px;
-    font-size: 1.25rem;
-    font-weight: 500;
+    border-radius: 14px;
+    height: 44px;
+    font-size: 1rem;
+    font-weight: 600;
     cursor: pointer;
-    background: var(--btn);
+    background: var(--panel);
     color: var(--btn-text);
-    transition: filter 0.1s ease;
+    box-shadow: 4px 4px 8px var(--shadow-dark),
+                -4px -4px 8px var(--shadow-light);
+    transition: box-shadow 0.12s ease, color 0.12s ease;
   }
-  button:hover { filter: brightness(1.05); }
-  button:active { filter: brightness(0.9); }
-  button.op {
+  button:hover { color: var(--btn-op); }
+  /* Press = inset cutout */
+  button:active {
+    box-shadow: inset 3px 3px 6px var(--shadow-dark),
+                inset -3px -3px 6px var(--shadow-light);
+  }
+  button.op { color: var(--btn-op); }
+  button.op[data-action="equals"] {
     background: var(--btn-op);
     color: var(--btn-op-text);
   }
-  button.fn {
-    background: var(--btn-fn);
-    color: var(--btn-fn-text);
-  }
-  button.span-2 { grid-column: span 2; border-radius: 999px; }
+  button.fn { color: var(--btn-fn-text); font-weight: 700; }
+  button.span-2 { grid-column: span 2; }
 </style>
 </head>
 <body>
