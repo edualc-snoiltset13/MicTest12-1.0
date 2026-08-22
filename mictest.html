@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Microphone Test</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f4f4f6;
+    --panel: #ffffff;
+    --panel-alt: #f0f0f3;
+    --text: #111;
+    --muted: #6b6b70;
+    --border: #d8d8dd;
+    --accent: #0a84ff;
+    --accent-text: #fff;
+    --meter-bg: #e5e5ea;
+    --meter-peak: #34c759;
+    --meter-rms: #0a84ff;
+    --warn: #ff9500;
+    --danger: #ff3b30;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000;
+      --panel: #1c1c1e;
+      --panel-alt: #2c2c2e;
+      --text: #fff;
+      --muted: #9b9ba0;
+      --border: #3a3a3c;
+      --meter-bg: #333336;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px 16px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.45;
+  }
+  .app { width: min(100%, 720px); margin: 0 auto; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  h2 { font-size: 1rem; margin: 0 0 12px; }
+  .privacy { color: var(--muted); font-size: 0.85rem; margin: 0 0 20px; }
+  section {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+  label { font-size: 0.9rem; }
+  select, button {
+    font: inherit;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--panel-alt);
+    color: var(--text);
+    padding: 8px 12px;
+  }
+  select { width: 100%; margin-top: 6px; }
+  button { cursor: pointer; transition: filter 0.1s ease; }
+  button:hover:not(:disabled) { filter: brightness(1.06); }
+  button:active:not(:disabled) { filter: brightness(0.92); }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: transparent; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .row.end { margin-top: 12px; }
+  .status { font-size: 0.9rem; color: var(--muted); margin: 12px 0 0; }
+  .status.error { color: var(--danger); }
+  .meters { display: grid; gap: 8px; margin-bottom: 12px; }
+  .meter-row { display: grid; grid-template-columns: 3.2rem 1fr 6.5rem; gap: 8px; align-items: center; }
+  .meter-row .name { font-size: 0.8rem; color: var(--muted); }
+  .meter-row .val { font-family: var(--mono); font-size: 0.85rem; text-align: right; white-space: nowrap; }
+  .bar { height: 14px; border-radius: 7px; background: var(--meter-bg); overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 0%; transition: width 0.05s linear; }
+  .bar.peak > i { background: var(--meter-peak); }
+  .bar.rms > i { background: var(--meter-rms); }
+  .clip {
+    display: inline-block;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 2px 8px;
+    color: var(--muted);
+  }
+  .clip[data-clipping="true"] { background: var(--danger); border-color: var(--danger); color: #fff; }
+  canvas { width: 100%; height: 120px; display: block; border-radius: 10px; background: var(--panel-alt); }
+  dl.diagnostics { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 16px; margin: 0; }
+  dl.diagnostics div { min-width: 0; }
+  dl.diagnostics dt { font-size: 0.75rem; color: var(--muted); }
+  dl.diagnostics dd { margin: 0; font-family: var(--mono); font-size: 0.9rem; overflow-wrap: anywhere; }
+  fieldset { border: 1px solid var(--border); border-radius: 10px; margin: 0 0 12px; padding: 10px 12px 12px; }
+  legend { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; padding: 0 4px; }
+  .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 4px 16px; }
+  .field { display: flex; gap: 8px; align-items: baseline; }
+  .field input { margin: 0; flex: none; }
+  .field span { font-size: 0.9rem; }
+  .field .unavailable { color: var(--muted); font-size: 0.75rem; }
+  pre.preview {
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+    margin: 0;
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    max-height: 260px;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .hint { font-size: 0.8rem; color: var(--muted); margin: 8px 0 0; }
+  .guidance { border-color: var(--warn); }
+  .guidance h2 { color: var(--warn); }
+  .guidance ul { margin: 0; padding-left: 20px; font-size: 0.9rem; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+  <main class="app">
+    <h1>Microphone Test</h1>
+    <p class="privacy">
+      Everything runs in your browser. No audio and no report ever leaves this device.
+    </p>
+
+    <section aria-labelledby="capture-h">
+      <h2 id="capture-h">1. Choose a microphone</h2>
+      <label for="device">Audio input device</label>
+      <select id="device" aria-describedby="status"></select>
+      <div class="row end">
+        <button id="start" class="primary" type="button">Start test</button>
+        <button id="stop" type="button" disabled>Stop</button>
+      </div>
+      <p class="status" id="status" role="status" aria-live="polite">Idle. Select a device and start the test.</p>
+    </section>
+
+    <section class="guidance" id="guidance" hidden aria-labelledby="guidance-h">
+      <h2 id="guidance-h">No signal detected</h2>
+      <ul>
+        <li>Check the hardware mute switch or mute key on your microphone or headset.</li>
+        <li>Check the input device selected in your operating system's sound settings.</li>
+        <li>Raise the input volume for this device in your OS settings.</li>
+        <li>Try another device from the dropdown above.</li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="levels-h">
+      <h2 id="levels-h">2. Live levels</h2>
+      <div class="meters">
+        <div class="meter-row">
+          <span class="name" id="peak-name">Peak</span>
+          <div class="bar peak" role="progressbar" aria-labelledby="peak-name"
+               aria-valuemin="-60" aria-valuemax="0" aria-valuenow="-60" id="peak-bar"><i></i></div>
+          <span class="val" id="peak-val">−∞ dBFS</span>
+        </div>
+        <div class="meter-row">
+          <span class="name" id="rms-name">RMS</span>
+          <div class="bar rms" role="progressbar" aria-labelledby="rms-name"
+               aria-valuemin="-60" aria-valuemax="0" aria-valuenow="-60" id="rms-bar"><i></i></div>
+          <span class="val" id="rms-val">−∞ dBFS</span>
+        </div>
+      </div>
+      <p><span class="clip" id="clip" data-clipping="false" role="status">NO CLIPPING</span></p>
+      <canvas id="waveform" width="640" height="120" role="img"
+              aria-label="Scrolling waveform of the microphone input"></canvas>
+    </section>
+
+    <section aria-labelledby="diag-h">
+      <h2 id="diag-h">3. Diagnostics</h2>
+      <dl class="diagnostics" id="diagnostics"></dl>
+    </section>
+
+    <section aria-labelledby="report-h">
+      <h2 id="report-h">4. Report</h2>
+      <p class="hint" id="report-hint">
+        Pick the values to include, then copy or download the report.
+      </p>
+      <div id="report-fields" aria-describedby="report-hint"></div>
+
+      <div class="row">
+        <button type="button" data-preset="all">Select all</button>
+        <button type="button" data-preset="minimal">Minimal</button>
+        <button type="button" data-preset="none">Clear</button>
+      </div>
+
+      <div class="row end">
+        <label for="format">Format</label>
+        <select id="format" style="width:auto">
+          <option value="text">Plain text</option>
+          <option value="markdown">Markdown</option>
+          <option value="json">JSON</option>
+        </select>
+        <button type="button" id="copy">Copy</button>
+        <button type="button" id="download" class="primary">Download</button>
+      </div>
+
+      <p class="hint" id="report-status" role="status" aria-live="polite"></p>
+      <pre class="preview" id="preview" aria-label="Report preview" tabindex="0"></pre>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var SILENCE_DBFS = -60;
+      // Below this, the frame is digital silence for reporting purposes; without the
+      // clamp, denormal-tiny samples render as absurd values like -727 dBFS.
+      var FLOOR_DBFS = -120;
+      var CLIP_DBFS = -1;
+      var NO_SIGNAL_MS = 5000;
+      var HISTORY_MS = 10000;
+      var NOISE_WINDOW_MS = 1000;
+      var PANEL_UPDATE_MS = 250;
+      var STORAGE_KEY = 'mictest.reportFields';
+
+      var els = {
+        device: document.getElementById('device'),
+        start: document.getElementById('start'),
+        stop: document.getElementById('stop'),
+        status: document.getElementById('status'),
+        guidance: document.getElementById('guidance'),
+        peakBar: document.getElementById('peak-bar'),
+        peakVal: document.getElementById('peak-val'),
+        rmsBar: document.getElementById('rms-bar'),
+        rmsVal: document.getElementById('rms-val'),
+        clip: document.getElementById('clip'),
+        canvas: document.getElementById('waveform'),
+        diagnostics: document.getElementById('diagnostics'),
+        reportFields: document.getElementById('report-fields'),
+        format: document.getElementById('format'),
+        copy: document.getElementById('copy'),
+        download: document.getElementById('download'),
+        reportStatus: document.getElementById('report-status'),
+        preview: document.getElementById('preview')
+      };
+
+      // ---- capture state ----------------------------------------------------
+      var stream = null;
+      var audioCtx = null;
+      var analyser = null;
+      var source = null;
+      var buffer = null;
+      var rafId = null;
+      var lastPanelUpdate = 0;
+
+      var session = {
+        active: false,
+        startedAt: 0,
+        deviceLabel: null,
+        sampleRate: null,
+        channelCount: null,
+        processing: null,
+        latencyMs: null,
+        peakDb: -Infinity,
+        rmsDb: -Infinity,
+        rmsSum: 0,
+        rmsCount: 0,
+        clipped: false,
+        lastSignalAt: 0,
+        history: [],
+        frozenNoiseFloor: null,
+        stoppedAt: 0
+      };
+
+      // ---- helpers ----------------------------------------------------------
+      function toDb(amplitude) {
+        if (!(amplitude > 0)) return -Infinity;
+        var db = 20 * Math.log10(amplitude);
+        return db < FLOOR_DBFS ? -Infinity : db;
+      }
+
+      function fmtDb(db) {
+        if (db === null || db === undefined) return null;
+        return (Number.isFinite(db) ? db.toFixed(1) : '−∞') + ' dBFS';
+      }
+
+      function pad(n) { return String(n).padStart(2, '0'); }
+
+      function stamp(date) {
+        return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate()) +
+          'T' + pad(date.getHours()) + '-' + pad(date.getMinutes()) + '-' + pad(date.getSeconds());
+      }
+
+      function hasSamples() {
+        return session.rmsCount > 0;
+      }
+
+      function noiseFloorDb() {
+        if (!session.active) return session.frozenNoiseFloor;
+        return measureNoiseFloor();
+      }
+
+      function measureNoiseFloor() {
+        if (!session.history.length) return null;
+        var cutoff = performance.now() - HISTORY_MS;
+        var recent = session.history.filter(function (f) { return f.t >= cutoff; });
+        if (!recent.length) return null;
+        // Average the quietest ~1 s worth of frames in the last 10 s (FR-5).
+        var share = Math.min(1, NOISE_WINDOW_MS / HISTORY_MS);
+        var take = Math.max(1, Math.round(recent.length * share));
+        var quietest = recent.slice().sort(function (a, b) { return a.rms - b.rms; }).slice(0, take);
+        var sum = quietest.reduce(function (acc, f) { return acc + f.rms; }, 0);
+        return toDb(sum / quietest.length);
+      }
+
+      function snrDb() {
+        var floor = noiseFloorDb();
+        if (floor === null || !Number.isFinite(floor) || !Number.isFinite(session.peakDb)) return null;
+        return session.peakDb - floor;
+      }
+
+      function avgRmsDb() {
+        return hasSamples() ? toDb(session.rmsSum / session.rmsCount) : null;
+      }
+
+      function durationS() {
+        if (!session.startedAt) return null;
+        var end = session.active ? performance.now() : session.stoppedAt;
+        return (end - session.startedAt) / 1000;
+      }
+
+      // ---- report fields ----------------------------------------------------
+      // Every entry is one checkbox in the report-selection UI. `get` returns the
+      // display string (null when the value is not available yet); `raw` feeds the
+      // JSON format.
+      var FIELDS = [
+        {
+          id: 'timestamp', group: 'Session', label: 'Timestamp', minimal: true,
+          always: true,
+          get: function () { return new Date().toISOString(); }
+        },
+        {
+          id: 'capture_duration_s', group: 'Session', label: 'Capture duration',
+          get: function () { var d = durationS(); return d === null ? null : d.toFixed(1) + ' s'; },
+          raw: function () { var d = durationS(); return d === null ? null : Number(d.toFixed(1)); }
+        },
+        {
+          id: 'user_agent', group: 'Session', label: 'Browser', always: true,
+          get: function () { return navigator.userAgent; }
+        },
+        {
+          id: 'device_label', group: 'Device', label: 'Device', minimal: true,
+          get: function () { return session.deviceLabel; }
+        },
+        {
+          id: 'sample_rate_hz', group: 'Device', label: 'Sample rate', minimal: true,
+          get: function () { return session.sampleRate === null ? null : session.sampleRate + ' Hz'; },
+          raw: function () { return session.sampleRate; }
+        },
+        {
+          id: 'channel_count', group: 'Device', label: 'Channels', minimal: true,
+          get: function () { return session.channelCount === null ? null : String(session.channelCount); },
+          raw: function () { return session.channelCount; }
+        },
+        {
+          id: 'processing', group: 'Device', label: 'Processing',
+          get: function () { return session.processing; }
+        },
+        {
+          id: 'latency_ms', group: 'Device', label: 'Round-trip latency',
+          get: function () { return session.latencyMs === null ? null : session.latencyMs.toFixed(1) + ' ms'; },
+          raw: function () { return session.latencyMs === null ? null : Number(session.latencyMs.toFixed(1)); }
+        },
+        {
+          id: 'peak_dbfs', group: 'Signal', label: 'Peak level (session max)', minimal: true,
+          get: function () { return hasSamples() ? fmtDb(session.peakDb) : null; },
+          raw: function () { return hasSamples() && Number.isFinite(session.peakDb) ? Number(session.peakDb.toFixed(1)) : null; }
+        },
+        {
+          id: 'rms_dbfs', group: 'Signal', label: 'RMS level (current)', minimal: true,
+          get: function () { return hasSamples() ? fmtDb(session.rmsDb) : null; },
+          raw: function () { return hasSamples() && Number.isFinite(session.rmsDb) ? Number(session.rmsDb.toFixed(1)) : null; }
+        },
+        {
+          id: 'avg_rms_dbfs', group: 'Signal', label: 'RMS level (session average)',
+          get: function () { return fmtDb(avgRmsDb()); },
+          raw: function () { var v = avgRmsDb(); return v !== null && Number.isFinite(v) ? Number(v.toFixed(1)) : null; }
+        },
+        {
+          id: 'noise_floor_dbfs', group: 'Signal', label: 'Noise floor', minimal: true,
+          get: function () { return fmtDb(noiseFloorDb()); },
+          raw: function () { var v = noiseFloorDb(); return v !== null && Number.isFinite(v) ? Number(v.toFixed(1)) : null; }
+        },
+        {
+          id: 'snr_db', group: 'Signal', label: 'Estimated SNR',
+          get: function () { var v = snrDb(); return v === null ? null : v.toFixed(1) + ' dB'; },
+          raw: function () { var v = snrDb(); return v === null ? null : Number(v.toFixed(1)); }
+        },
+        {
+          id: 'clipping', group: 'Signal', label: 'Clipping detected',
+          get: function () { return hasSamples() ? (session.clipped ? 'yes' : 'no') : null; },
+          raw: function () { return hasSamples() ? session.clipped : null; }
+        }
+      ];
+
+      var selected = loadSelection();
+
+      function loadSelection() {
+        var stored = null;
+        try {
+          stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+        } catch (e) {
+          stored = null;
+        }
+        var known = FIELDS.map(function (f) { return f.id; });
+        if (Array.isArray(stored)) {
+          var kept = stored.filter(function (id) { return known.indexOf(id) !== -1; });
+          if (kept.length) return kept;
+        }
+        return FIELDS.filter(function (f) { return f.minimal; }).map(function (f) { return f.id; });
+      }
+
+      function saveSelection() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(selected));
+        } catch (e) {
+          /* storage unavailable (private mode, disabled cookies) — selection is
+             still applied for this page view. */
+        }
+      }
+
+      function isSelected(id) {
+        return selected.indexOf(id) !== -1;
+      }
+
+      function buildReportFields() {
+        var groups = [];
+        FIELDS.forEach(function (field) {
+          var group = groups.filter(function (g) { return g.name === field.group; })[0];
+          if (!group) {
+            group = { name: field.group, fields: [] };
+            groups.push(group);
+          }
+          group.fields.push(field);
+        });
+
+        groups.forEach(function (group) {
+          var fieldset = document.createElement('fieldset');
+          var legend = document.createElement('legend');
+          legend.textContent = group.name;
+          fieldset.appendChild(legend);
+
+          var wrap = document.createElement('div');
+          wrap.className = 'fields';
+
+          group.fields.forEach(function (field) {
+            var label = document.createElement('label');
+            label.className = 'field';
+
+            var input = document.createElement('input');
+            input.type = 'checkbox';
+            input.value = field.id;
+            input.checked = isSelected(field.id);
+            input.addEventListener('change', function () {
+              if (input.checked) {
+                if (!isSelected(field.id)) selected.push(field.id);
+              } else {
+                selected = selected.filter(function (id) { return id !== field.id; });
+              }
+              saveSelection();
+              renderPreview();
+            });
+
+            var text = document.createElement('span');
+            text.textContent = field.label;
+
+            var note = document.createElement('span');
+            note.className = 'unavailable';
+            note.dataset.for = field.id;
+
+            label.appendChild(input);
+            label.appendChild(text);
+            label.appendChild(note);
+            wrap.appendChild(label);
+          });
+
+          fieldset.appendChild(wrap);
+          els.reportFields.appendChild(fieldset);
+        });
+      }
+
+      function syncCheckboxes() {
+        els.reportFields.querySelectorAll('input[type="checkbox"]').forEach(function (input) {
+          input.checked = isSelected(input.value);
+        });
+      }
+
+      function applyPreset(preset) {
+        if (preset === 'all') selected = FIELDS.map(function (f) { return f.id; });
+        else if (preset === 'none') selected = [];
+        else selected = FIELDS.filter(function (f) { return f.minimal; }).map(function (f) { return f.id; });
+        saveSelection();
+        syncCheckboxes();
+        renderPreview();
+      }
+
+      // ---- report rendering -------------------------------------------------
+      function collect() {
+        return FIELDS.filter(function (f) { return isSelected(f.id); }).map(function (field) {
+          var value;
+          try {
+            value = field.get();
+          } catch (e) {
+            value = null;
+          }
+          return { field: field, value: value };
+        });
+      }
+
+      function buildReport(format) {
+        var rows = collect();
+        if (!rows.length) {
+          return format === 'json' ? '{}' : 'No values selected.';
+        }
+
+        if (format === 'json') {
+          var obj = {};
+          rows.forEach(function (row) {
+            var raw;
+            try {
+              raw = row.field.raw ? row.field.raw() : row.value;
+            } catch (e) {
+              raw = null;
+            }
+            obj[row.field.id] = raw === undefined ? null : raw;
+          });
+          return JSON.stringify(obj, null, 2);
+        }
+
+        if (format === 'markdown') {
+          var md = ['# Microphone test report', '', '| Item | Value |', '| --- | --- |'];
+          rows.forEach(function (row) {
+            md.push('| ' + row.field.label + ' | ' + (row.value === null ? 'n/a' : String(row.value).replace(/\|/g, '\\|')) + ' |');
+          });
+          return md.join('\n');
+        }
+
+        var width = rows.reduce(function (max, row) {
+          return Math.max(max, row.field.label.length);
+        }, 0);
+        var lines = ['Microphone test report', '======================', ''];
+        rows.forEach(function (row) {
+          lines.push(row.field.label.padEnd(width) + '  ' + (row.value === null ? 'n/a' : row.value));
+        });
+        return lines.join('\n');
+      }
+
+      function renderPreview() {
+        els.preview.textContent = buildReport(els.format.value);
+        FIELDS.forEach(function (field) {
+          var note = els.reportFields.querySelector('.unavailable[data-for="' + field.id + '"]');
+          if (!note) return;
+          var available;
+          try {
+            available = field.always || field.get() !== null;
+          } catch (e) {
+            available = false;
+          }
+          note.textContent = available ? '' : '(no data yet)';
+        });
+      }
+
+      // ---- devices ----------------------------------------------------------
+      function refreshDevices() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+          setStatus('This browser does not expose audio input devices.', true);
+          return Promise.resolve();
+        }
+        var previous = els.device.value;
+        return navigator.mediaDevices.enumerateDevices().then(function (devices) {
+          var inputs = devices.filter(function (d) { return d.kind === 'audioinput'; });
+          els.device.textContent = '';
+
+          var systemDefault = document.createElement('option');
+          systemDefault.value = '';
+          systemDefault.textContent = 'System default';
+          els.device.appendChild(systemDefault);
+
+          inputs.forEach(function (device, index) {
+            if (!device.deviceId || device.deviceId === 'default') return;
+            var option = document.createElement('option');
+            option.value = device.deviceId;
+            option.textContent = device.label || 'Microphone ' + (index + 1);
+            els.device.appendChild(option);
+          });
+
+          var stillPresent = Array.prototype.some.call(els.device.options, function (option) {
+            return option.value === previous;
+          });
+          if (previous && stillPresent) els.device.value = previous;
+        }).catch(function () {
+          setStatus('Could not read the device list.', true);
+        });
+      }
+
+      function setStatus(message, isError) {
+        els.status.textContent = message;
+        els.status.classList.toggle('error', !!isError);
+      }
+
+      function setReportStatus(message) {
+        els.reportStatus.textContent = message;
+      }
+
+      // ---- capture ----------------------------------------------------------
+      function startCapture() {
+        if (session.active) return;
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          setStatus('This browser does not support microphone capture.', true);
+          return;
+        }
+
+        var deviceId = els.device.value;
+        var constraints = { audio: deviceId ? { deviceId: { exact: deviceId } } : true, video: false };
+
+        els.start.disabled = true;
+        setStatus('Requesting microphone permission…');
+
+        navigator.mediaDevices.getUserMedia(constraints).then(function (mediaStream) {
+          stream = mediaStream;
+          var track = stream.getAudioTracks()[0];
+          var settings = track.getSettings ? track.getSettings() : {};
+
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          analyser = audioCtx.createAnalyser();
+          analyser.fftSize = 2048;
+          analyser.smoothingTimeConstant = 0;
+          buffer = new Float32Array(analyser.fftSize);
+          source = audioCtx.createMediaStreamSource(stream);
+          source.connect(analyser);
+
+          var latency = null;
+          if (typeof audioCtx.baseLatency === 'number') {
+            latency = audioCtx.baseLatency + (typeof audioCtx.outputLatency === 'number' ? audioCtx.outputLatency : 0);
+            latency = latency * 1000;
+          }
+
+          session = {
+            active: true,
+            startedAt: performance.now(),
+            stoppedAt: 0,
+            deviceLabel: track.label || 'Unnamed device',
+            sampleRate: settings.sampleRate || audioCtx.sampleRate,
+            channelCount: settings.channelCount || null,
+            processing: describeProcessing(settings),
+            latencyMs: latency,
+            peakDb: -Infinity,
+            rmsDb: -Infinity,
+            rmsSum: 0,
+            rmsCount: 0,
+            clipped: false,
+            lastSignalAt: performance.now(),
+            history: [],
+            frozenNoiseFloor: null,
+            stoppedAt: 0
+          };
+
+          track.addEventListener('ended', function () {
+            stopCapture('The microphone was disconnected. Pick a device and start again.', true);
+          });
+
+          els.stop.disabled = false;
+          els.guidance.hidden = true;
+          setStatus('Capturing from ' + session.deviceLabel + '. Speak to see the meters move.');
+          refreshDevices();
+          loop();
+        }).catch(function (error) {
+          els.start.disabled = false;
+          setStatus(permissionMessage(error), true);
+        });
+      }
+
+      function describeProcessing(settings) {
+        var parts = [];
+        if ('echoCancellation' in settings) parts.push('echo cancellation ' + (settings.echoCancellation ? 'on' : 'off'));
+        if ('noiseSuppression' in settings) parts.push('noise suppression ' + (settings.noiseSuppression ? 'on' : 'off'));
+        if ('autoGainControl' in settings) parts.push('auto gain ' + (settings.autoGainControl ? 'on' : 'off'));
+        return parts.length ? parts.join(', ') : null;
+      }
+
+      function permissionMessage(error) {
+        var name = error && error.name;
+        if (name === 'NotAllowedError' || name === 'SecurityError') {
+          return 'Microphone permission was denied. Re-enable it from the padlock or camera icon in the address bar, ' +
+            'then reload this page.';
+        }
+        if (name === 'NotFoundError' || name === 'OverconstrainedError') {
+          return 'That microphone is no longer available. Pick another device and try again.';
+        }
+        if (name === 'NotReadableError') {
+          return 'The microphone is in use by another application. Close it and try again.';
+        }
+        return 'Could not start capture: ' + (error && error.message ? error.message : 'unknown error') + '.';
+      }
+
+      function stopCapture(message, isError) {
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        if (source) { source.disconnect(); source = null; }
+        if (audioCtx) { audioCtx.close(); audioCtx = null; }
+        if (stream) {
+          stream.getTracks().forEach(function (track) { track.stop(); });
+          stream = null;
+        }
+        analyser = null;
+        if (session.active) session.frozenNoiseFloor = measureNoiseFloor();
+        session.active = false;
+        session.stoppedAt = performance.now();
+        els.start.disabled = false;
+        els.stop.disabled = true;
+        els.guidance.hidden = true;
+        setStatus(message || 'Stopped. The last measured values are kept for the report.', isError);
+        renderDiagnostics();
+        renderPreview();
+      }
+
+      function loop() {
+        if (!session.active || !analyser) return;
+        analyser.getFloatTimeDomainData(buffer);
+
+        var peak = 0;
+        var sumSquares = 0;
+        for (var i = 0; i < buffer.length; i++) {
+          var sample = buffer[i];
+          var abs = Math.abs(sample);
+          if (abs > peak) peak = abs;
+          sumSquares += sample * sample;
+        }
+        var rms = Math.sqrt(sumSquares / buffer.length);
+        var peakDb = toDb(peak);
+        var rmsDb = toDb(rms);
+        var now = performance.now();
+
+        if (peakDb > session.peakDb) session.peakDb = peakDb;
+        if (peakDb >= CLIP_DBFS) session.clipped = true;
+        session.rmsDb = rmsDb;
+        session.rmsSum += rms;
+        session.rmsCount += 1;
+        session.history.push({ t: now, rms: rms });
+        while (session.history.length && session.history[0].t < now - HISTORY_MS) {
+          session.history.shift();
+        }
+        if (peakDb > SILENCE_DBFS) session.lastSignalAt = now;
+        els.guidance.hidden = now - session.lastSignalAt < NO_SIGNAL_MS;
+
+        drawMeters(peakDb, rmsDb);
+        drawWaveform();
+        if (now - lastPanelUpdate >= PANEL_UPDATE_MS) {
+          lastPanelUpdate = now;
+          renderDiagnostics();
+          renderPreview();
+        }
+
+        rafId = requestAnimationFrame(loop);
+      }
+
+      function meterWidth(db) {
+        if (!Number.isFinite(db)) return 0;
+        var pct = ((db - SILENCE_DBFS) / (0 - SILENCE_DBFS)) * 100;
+        return Math.max(0, Math.min(100, pct));
+      }
+
+      function drawMeters(peakDb, rmsDb) {
+        els.peakBar.firstElementChild.style.width = meterWidth(peakDb) + '%';
+        els.rmsBar.firstElementChild.style.width = meterWidth(rmsDb) + '%';
+        els.peakBar.setAttribute('aria-valuenow', Number.isFinite(peakDb) ? peakDb.toFixed(1) : SILENCE_DBFS);
+        els.rmsBar.setAttribute('aria-valuenow', Number.isFinite(rmsDb) ? rmsDb.toFixed(1) : SILENCE_DBFS);
+        els.peakVal.textContent = fmtDb(peakDb);
+        els.rmsVal.textContent = fmtDb(rmsDb);
+        var clipping = peakDb >= CLIP_DBFS;
+        els.clip.dataset.clipping = clipping ? 'true' : 'false';
+        els.clip.textContent = clipping ? 'CLIPPING' : 'NO CLIPPING';
+      }
+
+      function drawWaveform() {
+        var canvas = els.canvas;
+        var ratio = window.devicePixelRatio || 1;
+        var width = canvas.clientWidth;
+        var height = canvas.clientHeight;
+        if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
+          canvas.width = Math.round(width * ratio);
+          canvas.height = Math.round(height * ratio);
+        }
+        var ctx = canvas.getContext('2d');
+        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+        ctx.clearRect(0, 0, width, height);
+
+        var styles = getComputedStyle(document.documentElement);
+        ctx.strokeStyle = styles.getPropertyValue('--border').trim() || '#888';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, height / 2);
+        ctx.lineTo(width, height / 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = styles.getPropertyValue('--meter-rms').trim() || '#0a84ff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        var step = width / buffer.length;
+        for (var i = 0; i < buffer.length; i++) {
+          var y = height / 2 - buffer[i] * (height / 2) * 0.95;
+          if (i === 0) ctx.moveTo(0, y);
+          else ctx.lineTo(i * step, y);
+        }
+        ctx.stroke();
+      }
+
+      function renderDiagnostics() {
+        var items = [
+          ['Sample rate', session.sampleRate === null ? '—' : session.sampleRate + ' Hz'],
+          ['Channels', session.channelCount === null ? '—' : String(session.channelCount)],
+          ['Peak (session max)', hasSamples() ? fmtDb(session.peakDb) : '—'],
+          ['RMS (current)', hasSamples() ? fmtDb(session.rmsDb) : '—'],
+          ['Noise floor', fmtDb(noiseFloorDb()) || '—'],
+          ['Round-trip latency', session.latencyMs === null ? '—' : session.latencyMs.toFixed(1) + ' ms']
+        ];
+        els.diagnostics.textContent = '';
+        items.forEach(function (item) {
+          var wrap = document.createElement('div');
+          var dt = document.createElement('dt');
+          dt.textContent = item[0];
+          var dd = document.createElement('dd');
+          dd.textContent = item[1];
+          wrap.appendChild(dt);
+          wrap.appendChild(dd);
+          els.diagnostics.appendChild(wrap);
+        });
+      }
+
+      // ---- export -----------------------------------------------------------
+      function extensionFor(format) {
+        return format === 'json' ? 'json' : format === 'markdown' ? 'md' : 'txt';
+      }
+
+      function mimeFor(format) {
+        return format === 'json' ? 'application/json' : format === 'markdown' ? 'text/markdown' : 'text/plain';
+      }
+
+      function downloadReport() {
+        var format = els.format.value;
+        var blob = new Blob([buildReport(format)], { type: mimeFor(format) + ';charset=utf-8' });
+        var url = URL.createObjectURL(blob);
+        var link = document.createElement('a');
+        link.href = url;
+        link.download = 'mictest-report-' + stamp(new Date()) + '.' + extensionFor(format);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 0);
+        setReportStatus('Report downloaded.');
+      }
+
+      function copyReport() {
+        var text = buildReport(els.format.value);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () {
+            setReportStatus('Report copied to the clipboard.');
+          }).catch(function () {
+            setReportStatus('Could not copy. Select the preview text below and copy it manually.');
+          });
+        } else {
+          setReportStatus('Clipboard access is unavailable. Select the preview text below and copy it manually.');
+        }
+      }
+
+      // ---- wiring -----------------------------------------------------------
+      els.start.addEventListener('click', startCapture);
+      els.stop.addEventListener('click', function () { stopCapture(); });
+      els.format.addEventListener('change', function () {
+        setReportStatus('');
+        renderPreview();
+      });
+      els.copy.addEventListener('click', copyReport);
+      els.download.addEventListener('click', downloadReport);
+      document.querySelectorAll('[data-preset]').forEach(function (button) {
+        button.addEventListener('click', function () { applyPreset(button.dataset.preset); });
+      });
+      els.device.addEventListener('change', function () {
+        if (session.active) {
+          stopCapture('Device changed. Start the test again to capture from it.');
+        }
+      });
+      if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+        navigator.mediaDevices.addEventListener('devicechange', refreshDevices);
+      }
+      window.addEventListener('beforeunload', function () {
+        if (session.active) stopCapture();
+      });
+
+      buildReportFields();
+      renderDiagnostics();
+      renderPreview();
+      refreshDevices();
+    })();
+  </script>
+</body>
+</html>
